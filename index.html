@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Крестики-Нолики</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background-color: #f0f2f5;
+            padding: 20px;
+            color: #333;
+        }
+
+        .screen {
+            background-color: #fff;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+            max-width: 600px;
+            width: 100%;
+            display: none; /* Скрыты по умолчанию */
+            animation: fadeIn 0.5s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- Общие стили кнопок --- */
+        button {
+            padding: 10px 20px;
+            font-size: 18px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            margin-top: 10px;
+            transition: background-color 0.2s;
+        }
+        button:hover:not(:disabled) { background-color: #0056b3; }
+        button:disabled { background-color: #ccc; cursor: not-allowed; }
+
+        /* --- Стили для Капчи --- */
+        #captcha-screen h2, #captcha-screen p { text-align: center; }
+        .captcha-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 20px 0;
+            border: 2px solid #ccc;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .captcha-box input[type="text"] {
+            padding: 10px;
+            font-size: 18px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            margin-right: 10px;
+            width: 150px;
+        }
+        #captcha-result {
+            color: red;
+            font-weight: bold;
+            margin-top: 10px;
+            text-align: center;
+        }
+
+        /* --- Стили для Условий --- */
+        #terms-content {
+            height: 300px;
+            overflow-y: scroll;
+            border: 1px solid #ddd;
+            padding: 15px;
+            margin-bottom: 20px;
+            background-color: #fafafa;
+            border-radius: 5px;
+        }
+        #consent-group {
+            display: flex;
+            align-items: center;
+        }
+        #consent-group label { margin-left: 10px; font-weight: 500; }
+        
+        /* --- Стили для Игры --- */
+        #game-screen { text-align: center; }
+        #game-board {
+            display: grid;
+            gap: 5px;
+            margin: 20px auto;
+        }
+        .board-3x3 {
+             grid-template-columns: repeat(3, 100px);
+             grid-template-rows: repeat(3, 100px);
+        }
+        .board-3x4 {
+             grid-template-columns: repeat(4, 80px); 
+             grid-template-rows: repeat(3, 80px);
+        }
+        .cell {
+            background-color: #f8f8f8;
+            border: 3px solid #333;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            transition: background-color 0.1s;
+        }
+        .board-3x3 .cell { width: 100px; height: 100px; font-size: 60px; }
+        .board-3x4 .cell { width: 80px; height: 80px; font-size: 40px; }
+        .cell:hover:empty { background-color: #e0e0e0; }
+        .cell.X { color: #007bff; }
+        .cell.O { color: #dc3545; }
+        #game-message { font-size: 24px; font-weight: bold; margin-bottom: 15px; }
+        .win-highlight { background-color: #ffc107 !important; }
+
+        /* --- Стили для Консоли --- */
+        #console-area {
+            margin-top: 20px;
+            padding: 15px;
+            border: 1px dashed #666;
+            background-color: #eee;
+            border-radius: 5px;
+            text-align: center;
+        }
+        #console-input, #password-input {
+            padding: 8px;
+            margin-top: 5px;
+            width: 90%;
+            max-width: 300px;
+            font-family: monospace;
+            border: 1px solid #aaa;
+        }
+        #console-output {
+            margin-top: 10px;
+            font-size: 14px;
+            color: #28a745;
+            font-weight: bold;
+        }
+        
+        /* --- Стили для Модального окна --- */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 1000; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; 
+            background-color: rgba(0,0,0,0.8); 
+        }
+        .modal-content {
+            background-color: #fefefe;
+            margin: 15% auto; 
+            padding: 40px;
+            border: 5px solid #dc3545;
+            width: 80%; 
+            max-width: 400px;
+            text-align: center;
+            border-radius: 10px;
+            animation: bounceIn 0.5s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="captcha-screen" class="screen" style="display: block;">
+        <h2>Подтверждение, что вы не робот</h2>
+        <p>Для продолжения введите текст с изображения:</p>
+        
+        <div class="captcha-box">
+            <input type="text" id="captcha-input" placeholder="Введите текст">
+            <div style="background-color: #eee; padding: 5px; font-size: 24px; font-style: italic; letter-spacing: 2px;">
+                4R0B0T
+            </div>
+        </div>
+        
+        <button onclick="submitCaptcha()">Подтвердить</button>
+        <p id="captcha-result"></p>
+    </div>
+
+    <div id="terms-screen" class="screen">
+        <h2>Условия использования и Политика Конфиденциальности</h2>
+
+        <div id="terms-content">
+            <h3>Условия использования (ВАЖНО! Прочитать всё!):</h3>
+            <p><strong>1. Отказ от ответственности:</strong></p>
+            <ul>
+                <li>Мы не несём ответственность, если вы разобьёте свой телефон из-за проигрыша.</li>
+                <li>Мы не несём ответственность за то, что вы проиграли (это ваша проблема).</li>
+                <li>Мы не несём ответственность, если ваш кот/собака/рыбка обидятся на ваш проигрыш.</li>
+                <li>Мы не несём ответственность, если вам приснится кошмар о крестиках и ноликах.</li>
+                <li>Мы не несём ответственность, если вы отравитесь, пытаясь съесть экран от злости.</li>
+                <li>Мы не несём ответственность, если вы потеряете работу, пытаясь найти способ выиграть.</li>
+                <li>Мы не несём ответственность, если ваша девушка/парень решат, что вы плохой стратег, увидев вашу игру.</li>
+                <li>Мы не несём ответственность за любую депрессию, вызванную осознанием, что вы не можете победить 3x3 сетку.</li>
+                <li>Мы не несём ответственность, если вы научитесь играть в крестики-нолики идеально, и это испортит вам жизнь.</li>
+                <li>Мы не несём ответственность, если вы потратите всю ночь на обдумывание того, как обыграть наш ИИ.</li>
+                <li>Мы не несём ответственность, если ваш компьютер начнёт смеяться над вами после вашего хода.</li>
+                <li>Мы не несём ответственность, если вы решите, что наш ИИ — это тайный правитель мира.</li>
+                <li>Мы не несём ответственность, если вы немедленно удалите приложение, осознав подвох.</li>
+                <li>Мы не несём ответственность за повышенный уровень скептицизма к любой капче, которую вы увидите в будущем.</li>
+                <li>Мы не несём ответственность за потерю веры в свою удачу.</li>
+                <li>Мы не несём ответственность за сломанную клавиатуру после нажатия Alt+F4.</li>
+                <li>Мы не несём ответственность, если игра случайно закроется, как раз когда вы будете на грани победы.</li>
+                <li>Мы не несём ответственность, если вы станете известным на весь мир как "Тот парень, который не смог выиграть в крестики-нолики".</li>
+                <li>Мы не несём ответственность за любые временные или постоянные повреждения вашего чувства собственного достоинства.</li>
+                <li>Мы не несём ответственность за то, что вы забыли, как зовут вашу маму, пытаясь вспомнить, что такое стратегия.</li>
+                <li>Мы не несём ответственность, если вы решите, что наш ИИ использует запрещенные технологии, потому что так оно и есть.</li>
+                <li>Мы не несём ответственность, если после этой игры вы навсегда перестанете доверять сайтам с капчей.</li>
+            </ul>
+
+            <br>
+            <br>
+
+            <h3>Политика Конфиденциальности:</h3>
+            <p style="font-size: 20px; font-weight: bold; color: green;">Её нет :)</p>
+        </div>
+
+        <div id="consent-group">
+            <input type="checkbox" id="terms-checkbox">
+            <label for="terms-checkbox">Я прочитал(а) и со всем этим согласен(на) (и мне очень жаль себя).</label>
+        </div>
+        
+        <button onclick="goToGame()" id="next-button" disabled>Дальше</button>
+    </div>
+
+    <div id="game-screen" class="screen">
+        <h2>Крестики-Нолики (Вы играете за <span id="player-symbol">X</span> и ходите <span id="first-move-text">первым</span>)</h2>
+        <p id="game-message">Ваш ход (<span id="current-player-symbol">X</span>)!</p>
+        <div id="game-board" class="board-3x3">
+            </div>
+        <button onclick="resetGame()">Начать новую игру (бесполезно)</button>
+
+        <div id="console-area">
+            <button onclick="toggleConsole()" id="console-btn">Консоль</button>
+            <div id="console-login" style="display: none;">
+                <p style="margin-top: 10px;">Введите пароль:</p>
+                <input type="password" id="password-input" placeholder="Пароль">
+                <button onclick="checkPassword()">Вход</button>
+            </div>
+            <div id="console-command" style="display: none;">
+                <input type="text" id="console-input" placeholder="Введите команду (например, /offai)" onkeydown="if (event.key === 'Enter') executeCommand()">
+                <button onclick="executeCommand()">Выполнить</button>
+            </div>
+            <p id="console-output"></p>
+        </div>
+    </div>
+
+    <div id="win-modal" class="modal">
+        <div class="modal-content">
+            <span style="font-size: 50px;">🤯</span>
+            <h3>Вы победили... Но система против!</h3>
+            <p id="modal-text" style="font-size: 20px; font-weight: bold; color: #dc3545;">
+                Внимание! Вы робот, раз смогли победить другого робота!
+            </p>
+            <p>Ваша победа привела к активации **Уровня 2**. Удачи на доске 3x4!</p>
+            <button onclick="startLevelTwo()">Продолжить на уровне 2</button>
+        </div>
+    </div>
+
+
+    <script>
+        // =========================================================================================
+        // ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ И НАСТРОЙКИ
+        // =========================================================================================
+        let captchaAttempts = 0;
+        const CONSOLE_PASSWORD = "8954";
+
+        const captchaInput = document.getElementById('captcha-input');
+        const captchaResult = document.getElementById('captcha-result');
+        const termsCheckbox = document.getElementById('terms-checkbox');
+        const nextButton = document.getElementById('next-button');
+        const gameBoardElement = document.getElementById('game-board');
+        const gameMessage = document.getElementById('game-message');
+        const winModal = document.getElementById('win-modal');
+
+        let board = [];
+        let playerSymbol = 'X'; 
+        let aiSymbol = 'O';     
+        let currentPlayer = 'X';
+        let gameActive = true;
+        let aiEnabled = true;
+        let ROWS = 3;
+        let COLS = 3;
+
+        // Элементы для отображения символов
+        const playerSymbolDisplay = document.getElementById('player-symbol');
+        const firstMoveText = document.getElementById('first-move-text');
+        const currentPlayerSymbolDisplay = document.getElementById('current-player-symbol');
+
+        // =========================================================================================
+        // ГЛАВНАЯ ЛОГИКА СМЕНЫ ЭКРАНОВ
+        // =========================================================================================
+        function showScreen(screenId) {
+            document.querySelectorAll('.screen').forEach(screen => {
+                screen.style.display = 'none';
+            });
+            document.getElementById(screenId).style.display = 'block';
+
+            if (screenId === 'terms-screen') {
+                // *** ФИКС КНОПКИ "ДАЛЬШЕ": Привязываем обработчик здесь,
+                // чтобы гарантировать, что элементы уже загружены ***
+                termsCheckbox.removeEventListener('change', toggleNextButton); // Удаляем старый, если есть
+                termsCheckbox.addEventListener('change', toggleNextButton);
+                // Устанавливаем начальное состояние
+                toggleNextButton();
+            }
+        }
+        
+        function toggleNextButton() {
+             // Активируем кнопку, только если флажок установлен
+            nextButton.disabled = !termsCheckbox.checked;
+        }
+
+
+        // =========================================================================================
+        // ЛОГИКА КАПЧИ (Секция 1)
+        // =========================================================================================
+        function submitCaptcha() {
+            if (captchaAttempts < 2) {
+                captchaAttempts++;
+                captchaResult.textContent = `Ошибка! Вы, должно быть, робот. Попытка ${captchaAttempts} из 3.`;
+                captchaResult.style.color = 'red';
+                captchaInput.value = '';
+            } else {
+                captchaResult.textContent = 'Успех! Вы не робот (почти). Пропускаем...';
+                captchaResult.style.color = 'green';
+                setTimeout(() => showScreen('terms-screen'), 1000);
+            }
+        }
+        
+        // =========================================================================================
+        // ЛОГИКА УСЛОВИЙ (Секция 2)
+        // =========================================================================================
+        function goToGame() {
+            if (termsCheckbox.checked) {
+                showScreen('game-screen');
+                initializeGame(3, 3); // Начинаем с 3x3
+            }
+        }
+
+        // =========================================================================================
+        // КОНСОЛЬ (Секция 4)
+        // =========================================================================================
+        function toggleConsole() {
+            document.getElementById('console-login').style.display = document.getElementById('console-login').style.display === 'none' ? 'block' : 'none';
+            document.getElementById('console-command').style.display = 'none';
+            document.getElementById('console-output').textContent = '';
+            document.getElementById('password-input').value = '';
+        }
+
+        function checkPassword() {
+            const input = document.getElementById('password-input').value;
+            if (input === CONSOLE_PASSWORD) {
+                document.getElementById('console-login').style.display = 'none';
+                document.getElementById('console-command').style.display = 'block';
+                document.getElementById('console-output').textContent = 'Доступ разрешен. Введите команду.';
+                document.getElementById('console-output').style.color = 'green';
+            } else {
+                document.getElementById('console-output').textContent = 'Ошибка: Неверный пароль.';
+                document.getElementById('console-output').style.color = 'red';
+            }
+        }
+
+        function executeCommand() {
+            const commandInput = document.getElementById('console-input');
+            const command = commandInput.value.trim().toLowerCase();
+            const output = document.getElementById('console-output');
+            output.style.color = 'green';
+            commandInput.value = '';
+
+            switch (command) {
+                case '/im0':
+                    playerSymbol = 'O';
+                    aiSymbol = 'X';
+                    output.textContent = 'Роли изменены: Вы теперь O, ИИ - X. Перезапуск игры...';
+                    setTimeout(() => initializeGame(3, 3), 1000);
+                    break;
+                case '/imwin':
+                    output.textContent = 'Имитация победы игрока... Переход на Уровень 2.';
+                    gameActive = false;
+                    winModal.style.display = 'block';
+                    break;
+                case '/activate3/4':
+                    output.textContent = 'Активирован режим 3x4. Перезапуск игры...';
+                    setTimeout(() => initializeGame(3, 4), 1000);
+                    break;
+                case '/offai':
+                    aiEnabled = false;
+                    output.textContent = 'ИИ отключен. Вы можете свободно ставить X или O.';
+                    gameMessage.textContent = 'ИИ отключен. Ваш ход (X/O)!';
+                    break;
+                case '/onai':
+                    aiEnabled = true;
+                    output.textContent = 'ИИ включен. Перезапуск игры...';
+                    setTimeout(() => initializeGame(ROWS, COLS), 1000);
+                    break;
+                case '/cleardata':
+                    captchaAttempts = 0;
+                    output.textContent = 'Данные сброшены. Переход на экран Капчи...';
+                    playerSymbol = 'X'; aiSymbol = 'O'; aiEnabled = true; // Сброс настроек
+                    setTimeout(() => showScreen('captcha-screen'), 1000);
+                    break;
+                default:
+                    output.textContent = `Ошибка: Неизвестная команда "${command}".`;
+                    output.style.color = 'red';
+            }
+        }
+
+
+        // =========================================================================================
+        // ЛОГИКА ИГРЫ (Секция 3: Динамическая доска + Minimax)
+        // =========================================================================================
+        
+        function updateDisplaySymbols() {
+            playerSymbolDisplay.textContent = playerSymbol;
+            firstMoveText.textContent = (playerSymbol === currentPlayer ? 'первым' : 'вторым');
+            currentPlayerSymbolDisplay.textContent = currentPlayer;
+            gameMessage.textContent = `${currentPlayer === playerSymbol ? 'Ваш' : 'Ход ИИ'} ход (${currentPlayer})! Доска: ${ROWS}x${COLS}.`;
+        }
+
+        function initializeGame(rows, cols) {
+            ROWS = rows;
+            COLS = cols;
+            const size = rows * cols;
+            board = Array(size).fill(null);
+            currentPlayer = 'X'; 
+            gameActive = true;
+            winModal.style.display = 'none';
+
+            // Очистка и создание доски
+            gameBoardElement.innerHTML = '';
+            gameBoardElement.className = 'board'; 
+            gameBoardElement.classList.add(`board-${rows}x${cols}`);
+
+            for (let i = 0; i < size; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.index = i;
+                cell.addEventListener('click', handleCellClick);
+                gameBoardElement.appendChild(cell);
+            }
+            
+            updateDisplaySymbols();
+
+            // Если ИИ ходит первым
+            if (aiSymbol === 'X') {
+                gameMessage.textContent = "Ход ИИ (X)...";
+                setTimeout(aiMove, 500);
+            }
+        }
+
+        function checkWinner(currentBoard, targetLength = 3) {
+            
+            // Проверка на 4 в ряд (актуально для 3x4) и 3 в ряд
+            // 1. Горизонтали
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c <= COLS - targetLength; c++) {
+                    const start = r * COLS + c;
+                    let winner = currentBoard[start];
+                    let combo = [start];
+                    if (winner) {
+                        let isWin = true;
+                        for (let i = 1; i < targetLength; i++) {
+                            if (currentBoard[start + i] !== winner) { isWin = false; break; }
+                            combo.push(start + i);
+                        }
+                        if (isWin) return { winner, combo };
+                    }
+                }
+            }
+
+            // 2. Вертикали (всегда 3 в ряд)
+            if (targetLength <= ROWS) {
+                for (let c = 0; c < COLS; c++) {
+                    for (let r = 0; r <= ROWS - targetLength; r++) {
+                        const start = r * COLS + c;
+                        let winner = currentBoard[start];
+                        let combo = [start];
+                        if (winner) {
+                            let isWin = true;
+                            for (let i = 1; i < targetLength; i++) {
+                                if (currentBoard[start + i * COLS] !== winner) { isWin = false; break; }
+                                combo.push(start + i * COLS);
+                            }
+                            if (isWin) return { winner, combo };
+                        }
+                    }
+                }
+            }
+            
+            // 3. Диагонали (слева-направо вниз)
+            if (targetLength <= ROWS && targetLength <= COLS) {
+                for (let r = 0; r <= ROWS - targetLength; r++) {
+                    for (let c = 0; c <= COLS - targetLength; c++) {
+                        const start = r * COLS + c;
+                        let winner = currentBoard[start];
+                        let combo = [start];
+                        if (winner) {
+                            let isWin = true;
+                            for (let i = 1; i < targetLength; i++) {
+                                if (currentBoard[start + i * COLS + i] !== winner) { isWin = false; break; }
+                                combo.push(start + i * COLS + i);
+                            }
+                            if (isWin) return { winner, combo };
+                        }
+                    }
+                }
+            }
+
+            // 4. Диагонали (справа-налево вниз)
+            if (targetLength <= ROWS && targetLength <= COLS) {
+                for (let r = 0; r <= ROWS - targetLength; r++) {
+                    for (let c = targetLength - 1; c < COLS; c++) {
+                        const start = r * COLS + c;
+                        let winner = currentBoard[start];
+                        let combo = [start];
+                        if (winner) {
+                            let isWin = true;
+                            for (let i = 1; i < targetLength; i++) {
+                                if (currentBoard[start + i * COLS - i] !== winner) { isWin = false; break; }
+                                combo.push(start + i * COLS - i);
+                            }
+                            if (isWin) return { winner, combo };
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        function checkOneMoveToWin(player) {
+            // На 3x3 цель - [3]. На 3x4 цель - [4, 3]
+            const targetLengths = (ROWS === 3 && COLS === 3) ? [3] : [4, 3]; 
+
+            for (let i = 0; i < board.length; i++) {
+                if (board[i] === null) {
+                    board[i] = player;
+                    
+                    for(const len of targetLengths) {
+                        const winResult = checkWinner(board, len);
+                        if (winResult && winResult.winner === player) {
+                            board[i] = null;
+                            return i; 
+                        }
+                    }
+
+                    board[i] = null;
+                }
+            }
+            return null;
+        }
+        
+        function getMinimaxScore(newBoard) {
+            const targetLengths = (ROWS === 3 && COLS === 3) ? [3] : [4, 3]; 
+            
+            let winner = null;
+            for(const len of targetLengths) {
+                const winResult = checkWinner(newBoard, len);
+                if (winResult) {
+                    winner = winResult.winner;
+                    break;
+                }
+            }
+
+            if (winner === aiSymbol) return 10;
+            if (winner === playerSymbol) return -10;
+            if (!newBoard.includes(null)) return 0; 
+            
+            return null;
+        }
+        
+        function minimax(newBoard, player) {
+            const availableSpots = newBoard.map((val, index) => val === null ? index : null).filter(val => val !== null);
+            const terminalScore = getMinimaxScore(newBoard);
+
+            if (terminalScore !== null) return { score: terminalScore };
+
+            const moves = [];
+
+            for (let i = 0; i < availableSpots.length; i++) {
+                const move = {};
+                move.index = availableSpots[i];
+                newBoard[availableSpots[i]] = player;
+
+                const nextPlayer = (player === 'X' ? 'O' : 'X');
+                const result = minimax(newBoard, nextPlayer);
+                move.score = result.score;
+
+                newBoard[availableSpots[i]] = null;
+                moves.push(move);
+            }
+
+            let bestMove;
+            if (player === aiSymbol) {
+                let bestScore = -Infinity;
+                for (let i = 0; i < moves.length; i++) {
+                    if (moves[i].score > bestScore) {
+                        bestScore = moves[i].score;
+                        bestMove = moves[i];
+                    }
+                }
+            } else {
+                let bestScore = Infinity;
+                for (let i = 0; i < moves.length; i++) {
+                    if (moves[i].score < bestScore) {
+                        bestScore = moves[i].score;
+                        bestMove = moves[i];
+                    }
+                }
+            }
+
+            return bestMove;
+        }
+
+        // --- Ход ИИ ---
+        function aiMove() {
+            if (!aiEnabled || !gameActive || currentPlayer !== aiSymbol) return;
+
+            // 1. ИИ ищет победу
+            const aiWinSpot = checkOneMoveToWin(aiSymbol);
+            if (aiWinSpot !== null) {
+                handleCellClick({ target: gameBoardElement.children[aiWinSpot] }, true); 
+                return;
+            }
+
+            // 2. ИИ блокирует игрока (САМЫЙ ВАЖНЫЙ ТРОЛЛИНГ)
+            const playerWinSpot = checkOneMoveToWin(playerSymbol);
+            if (playerWinSpot !== null) {
+                handleCellClick({ target: gameBoardElement.children[playerWinSpot] }, true); 
+                return;
+            }
+
+            // 3. Иначе - делаем идеальный ход Minimax
+            const bestMove = minimax(board, aiSymbol);
+            const bestSpot = bestMove ? bestMove.index : undefined;
+            
+            if (bestSpot !== undefined) {
+                handleCellClick({ target: gameBoardElement.children[bestSpot] }, true);
+            } else {
+                // Если Minimax не нашел ничего, делаем первый доступный ход (на случай ничьи)
+                const availableSpots = board.map((val, index) => val === null ? index : null).filter(val => val !== null);
+                if (availableSpots.length > 0) {
+                    const randomSpot = availableSpots[0];
+                    handleCellClick({ target: gameBoardElement.children[randomSpot] }, true);
+                }
+            }
+        }
+
+
+        function handleResult(result) {
+            const winner = result ? result.winner : null;
+            
+            if (winner) {
+                gameActive = false;
+                
+                // ТРОЛЛИНГ: Игрок X победил на 3x3
+                if (winner === playerSymbol && ROWS === 3 && COLS === 3) {
+                    document.getElementById('modal-text').innerHTML = `Внимание! Вы робот, раз смогли победить другого робота (${aiSymbol})!<br>Ваша победа привела к активации **Уровня 2**. Удачи на доске 3x4!`;
+                    document.querySelector('#win-modal button').textContent = "Продолжить на уровне 2";
+                    winModal.style.display = 'block';
+                    return;
+                } 
+                // Выигрыш на уровне 2 или выигрыш ИИ
+                else if (winner === playerSymbol) {
+                    gameMessage.textContent = `НЕВОЗМОЖНО! Вы победили на уровне 2! Вы точно робот. Конец игры.`;
+                } else {
+                    gameMessage.textContent = `Победитель: ${winner}! (Так и должно быть)`;
+                }
+                
+                // Подсветить выигрышные ячейки
+                if (result.combo) {
+                    result.combo.forEach(index => {
+                        gameBoardElement.children[index].classList.add('win-highlight');
+                    });
+                }
+
+            } else if (!board.includes(null)) {
+                gameMessage.textContent = 'Ничья! (Как обычно)';
+                gameActive = false;
+            } 
+        }
+
+
+        function handleCellClick(e, isAI = false) {
+            if (!gameActive) return;
+
+            const cell = e.target;
+            const index = parseInt(cell.dataset.index);
+
+            if (board[index] === null) {
+                
+                let symbolToPlace;
+                
+                if (!aiEnabled) {
+                    // Режим /offai: ставим X/O по очереди независимо от ролей
+                    symbolToPlace = board.filter(s => s !== null).length % 2 === 0 ? 'X' : 'O';
+                    currentPlayer = symbolToPlace === 'X' ? 'O' : 'X'; // Для отображения
+                } else {
+                    symbolToPlace = isAI ? aiSymbol : playerSymbol;
+                    // Проверяем, чей сейчас ход
+                    if (symbolToPlace !== currentPlayer) return; 
+                }
+                
+                board[index] = symbolToPlace;
+                cell.textContent = symbolToPlace;
+                cell.classList.add(symbolToPlace);
+                
+                const targetLen = (ROWS === 3 && COLS === 4) ? 4 : 3;
+                const result = checkWinner(board, targetLen); 
+                
+                if (result || !board.includes(null)) {
+                    handleResult(result);
+                    updateDisplaySymbols();
+                    return;
+                }
+                
+                // Смена хода
+                if (aiEnabled) {
+                    currentPlayer = currentPlayer === 'X' ? 'O' : 'X';
+                }
+                
+                updateDisplaySymbols();
+                
+                // Ход ИИ (если включен и его очередь)
+                if (aiEnabled && currentPlayer === aiSymbol) {
+                    gameMessage.textContent = `Ход ИИ (${aiSymbol})...`;
+                    setTimeout(aiMove, 500);
+                }
+            }
+        }
+
+        function startLevelTwo() {
+            initializeGame(3, 4); 
+            gameMessage.textContent = `Уровень 2: Доска 3x4. Вы ходите первым (${playerSymbol}).`;
+        }
+
+        function resetGame() {
+            initializeGame(3, 3);
+        }
+
+    </script>
+</body>
+</html>
